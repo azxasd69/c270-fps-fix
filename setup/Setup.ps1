@@ -1,4 +1,4 @@
-param([ValidateSet("Install","Remove","Check")] [string]$Action="Check")
+param([ValidateSet("Install","Remove","Check")] [string]$Action="Check", [switch]$ElevationRequested)
 $ErrorActionPreference="Stop"
 Set-Location -LiteralPath $PSScriptRoot
 $pin="B707E1CB8B222883852889CE3832C39345A7A19E"
@@ -26,8 +26,9 @@ function Remove-Filter {
  Write-Host "Cleanup finished. Restart Windows if prompted."
 }
 try {
- if($Action -ne 'Check' -and !([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrator')){
-  $proc=Start-Process powershell.exe -Verb RunAs -ArgumentList ('-NoProfile -File "' + $PSCommandPath + '" -Action '+$Action) -Wait -PassThru
+ if($Action -ne 'Check' -and !([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){
+  if($ElevationRequested){throw 'Administrator permission was not granted.'}
+  $proc=Start-Process powershell.exe -Verb RunAs -ArgumentList ('-NoProfile -File "' + $PSCommandPath + '" -ElevationRequested -Action '+$Action) -Wait -PassThru
   exit $proc.ExitCode
  }
  if($Action -eq 'Remove'){Remove-Filter;exit 0}
@@ -42,7 +43,7 @@ try {
  Write-Host 'Package hashes and camera hardware ID match.'
  if((Get-ItemPropertyValue HKLM:\SYSTEM\CurrentControlSet\Control SystemStartOptions) -notmatch '\bTESTSIGNING\b'){throw 'This experimental driver requires a test-signing lab boot. No changes made.'}
  if($Action -eq 'Check'){Write-Host 'Test mode active. Read-only check complete.';exit 0}
- if(Get-Service C270Limit -ErrorAction SilentlyContinue){throw 'Existing C270Limit installation detected. Remove it with its original installer first.'}
+ if((Get-Service C270Limit -ErrorAction SilentlyContinue).Status -eq 'Running' -or (Get-WindowsDriver -Online | Where-Object { $_.OriginalFileName -like '*\C270Limit.inf' })){throw 'Existing C270Limit installation detected. Remove it with its original installer first.'}
  if(Get-OurPackage){throw 'Already staged. Run Remove first.'}
  Write-Host 'Experimental kernel driver. Adds one test certificate to machine Root and TrustedPublisher. May interrupt video or crash Windows. Remove before returning to normal boot.'
  if((Read-Host 'Type INSTALL to proceed') -cne 'INSTALL'){exit 1}
@@ -58,4 +59,6 @@ try {
   Write-Host 'Filter running. Reopen your app and verify video at 25 fps.'
  } catch {Write-Warning $_.Exception.Message;Remove-Filter;throw}
 } catch {Write-Warning $_.Exception.Message; if($Action -ne 'Check'){Read-Host 'Press Enter to close'};exit 1}
+
+
 

@@ -29,8 +29,13 @@ Select **C270 Fix 25fps** in your app. Choose the original microphone separately
 
 Stop the relay, close readers and delete the extracted folder. The temporary node disappears on reboot. Avoid unloading a module shared with other apps.
 
+The relay waits for FFmpeg output before announcing readiness. After two failed HD starts it tries VGA at 25 fps when advertised. Each startup attempt allows eight seconds. Ctrl+C stops the foreground process.
+
 ## Evidence
 
-Ubuntu 24.04.5, kernel 6.8, FFmpeg 6.1.1. A synthetic MJPEG source replaced physical USB discovery. The real relay and a second FFmpeg reader exchanged 50 distinct frames at each of 1280×720 and 640×480. Both reported 25 fps after setting the virtual device rate. Physical C270 testing remains open.
+A physical C270 connected via USB/IP to Ubuntu 24.04.5 reproduced white frames at 30 fps. In successful v0.2.0 runs a second reader received 300 frames at each resolution with no white frames. Some HD starts stalled and FFmpeg reported MJPEG metadata warnings and repeated frames. The revised launcher recovered from two failed HD starts at VGA. The reader received 150 frames at 640×480 with no white frames. A negotiated rate of 25 fps does not guarantee 25 unique frames per second. Direct USB on a native Linux desktop remains untested.
+
+Ubuntu 24.04.5, kernel 6.8, FFmpeg 6.1.1. A synthetic MJPEG source replaced physical USB discovery. The real relay and a second FFmpeg reader exchanged 50 distinct frames at each of 1280×720 and 640×480. Both reported 25 fps after setting the virtual device rate. 
 
 [Upstream v4l2loopback](https://github.com/v4l2loopback/v4l2loopback) · [FFmpeg devices](https://ffmpeg.org/ffmpeg-devices.html)
+

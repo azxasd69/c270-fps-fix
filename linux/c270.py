@@ -2,6 +2,8 @@
 """C270 preview and foreground V4L2 relay. Never write camera settings to disk."""
 
 import argparse
+import select
+import signal
 import os
 from pathlib import Path
 import re
@@ -63,6 +65,9 @@ def relay(source, target, size):
         "ffmpeg",
         "-hide_banner",
         "-nostdin",
+        "-nostats",
+        "-progress",
+        "pipe:1",
         "-f",
         "v4l2",
         "-input_format",
@@ -86,6 +91,55 @@ def relay(source, target, size):
         "v4l2",
         target,
     ]
+
+
+def stream(args, fallback=None):
+    """Wait for actual output before announcing readiness. Retry startup only."""
+    for attempt in range(3):
+        if attempt == 2 and fallback:
+            print("Trying 640x480 at 25 fps.", flush=True)
+            args = fallback
+        proc = subprocess.Popen(args, stdout=subprocess.PIPE)
+        ready = False
+        deadline = time.monotonic() + 8
+        pending = b""
+        try:
+            while True:
+                timeout = None if ready else max(0, deadline - time.monotonic())
+                if not select.select([proc.stdout], [], [], timeout)[0]:
+                    break
+                data = os.read(proc.stdout.fileno(), 4096)
+                if not data:
+                    break
+                if not ready:
+                    lines = (pending + data).split(b"\n")
+                    pending = lines.pop()
+                    if any(re.fullmatch(rb"frame=\s*[1-9]\d*", line) for line in lines):
+                        ready = True
+                        print(
+                            "Select",
+                            LABEL,
+                            args[-1],
+                            "in your app. Ctrl+C stops capture.",
+                            flush=True,
+                        )
+        finally:
+            proc.stdout.close()
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+        if ready:
+            raise SystemExit(proc.returncode)
+        if attempt < 2:
+            print("No frames yet. Retrying capture...", flush=True)
+            time.sleep(1)
+    raise SystemExit(
+        "No frames after three attempts. Close other camera apps or try --size 640x480."
+    )
 
 
 def set_rate(target):
@@ -196,12 +250,20 @@ def main():
             "No writable C270 loopback. Check device access and module signing."
         )
     set_rate(target)
-    print("Select", LABEL, target, "in your app. Ctrl+C stops capture.", flush=True)
-    os.execvp("ffmpeg", relay(source, target, args.size))
+
+    fallback = (
+        relay(source, target, "640x480")
+        if args.size == "1280x720" and supports(info, "640x480", 25)
+        else None
+    )
+    stream(relay(source, target, args.size), fallback)
 
 
 if __name__ == "__main__":
     try:
+        signal.signal(signal.SIGTERM, signal.default_int_handler)
         main()
+    except KeyboardInterrupt:
+        sys.exit(130)
     except (OSError, subprocess.CalledProcessError) as error:
         sys.exit(str(error))

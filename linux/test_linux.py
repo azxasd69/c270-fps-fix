@@ -59,14 +59,24 @@ class Tests(unittest.TestCase):
             patch("c270.output", return_value="/dev/video8"),
             patch("os.access", return_value=True),
             patch("c270.set_rate") as rate,
-            patch("os.execvp") as execute,
+            patch("c270.stream") as execute,
         ):
             c270.main()
             rate.assert_called_once_with("/dev/video8")
-            args = execute.call_args.args[1]
+            args = execute.call_args.args[0]
             self.assertEqual(args[args.index("-framerate") + 1], "25")
             self.assertEqual(args[-1], "/dev/video8")
             self.assertNotIn("30", args)
+
+    def test_empty_start_retries(self):
+        with (
+            patch("time.sleep"),
+            patch("subprocess.Popen") as popen,
+            patch("select.select", return_value=([], [], [])),
+        ):
+            with self.assertRaisesRegex(SystemExit, "three attempts"):
+                c270.stream(["ffmpeg"])
+            self.assertEqual(popen.call_count, 3)
 
     def test_no_device(self):
         with (
