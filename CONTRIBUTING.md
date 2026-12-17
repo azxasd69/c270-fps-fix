@@ -14,10 +14,12 @@ Install Visual Studio 2022 Build Tools (MSVC x64) and Windows SDK 10.0.26100.0. 
 
     build.cmd D:\wdk\c
 
-The script assumes the default Build Tools location. Output is an unsigned C270Limit.sys. Run InfVerif /w on the INF. Release order is embedded signing, Inf2Cat /os:10_NI_X64, catalog signing, then updating all setup pins. A rebuilt binary cannot reuse an existing catalog or the published installer hashes. Never commit signing keys.
+The script assumes the default Build Tools location. Output is an unsigned C270Limit.sys. Run InfVerif /w on the INF. Release order is embedded signing, Inf2Cat /os:10_VB_X64,10_CO_X64,10_NI_X64, catalog signing, then updating all setup pins. A rebuilt binary cannot reuse an existing catalog or the published installer hashes. Never commit signing keys.
 
 ## Reporting results
 
 Include Windows build, hardware ID without instance serial, format, resolution, requested rate, observed rate and removal outcome. Do not upload personal video, serial numbers or unredacted logs. For new revisions provide a sanitized fixture and regression tests in a separate pull request. Keep matching narrow.
 
 Before a release, test on a recoverable lab machine. Check both capture APIs, duplicate install, unplug/replug, microphone, suspend/resume and removal with the device disconnected.
+
+On Linux run python3 -m unittest discover -s linux -v from the repository root. Tests use synthetic sysfs entries and mocked capture tools.

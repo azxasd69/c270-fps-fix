@@ -1,0 +1,36 @@
+# Linux · C270 Fix 25fps
+
+Capture MJPEG at 25 fps from a Logitech 046d:0825 camera and expose a separate V4L2 camera to browsers and meeting apps. The original camera stays in menus.
+
+## Before you start
+
+Use a native Linux host with Python 3.8+, FFmpeg, v4l-utils, a working v4l2loopback module and permission to open video devices. Debian and Ubuntu users can install the tools with `sudo apt install python3 ffmpeg v4l-utils`. Check the module with `modinfo v4l2loopback`. If missing, install matching kernel headers and the distribution's v4l2loopback-dkms package. Follow the distribution's module signing process on Secure Boot machines.
+
+## Run
+
+Extract the archive. Close apps using the camera and run these commands from its directory as your desktop user. Press Q after each preview.
+
+    python3 c270.py check
+    python3 c270.py preview --fps 30
+    python3 c270.py preview --fps 25
+
+If only the 25 fps preview works, run:
+
+    python3 c270.py start
+
+Select **C270 Fix 25fps** in your app. Choose the original microphone separately. Keep the terminal open. Ctrl+C stops video. The tool uses sudo to load the loopback module when absent and set the dedicated virtual device's rate when necessary. No service or boot changes.
+
+- Default 1280×720. Append `--size 640x480` for VGA or `--device /dev/video2` to choose among detected cameras.
+- If another app loaded v4l2loopback, keep it running. With a recent v4l2loopback-ctl, add a dedicated device using `sudo v4l2loopback-ctl add -n "C270 Fix 25fps" -x 1`. Then retry.
+- Start the relay before opening your browser. Check sandbox and portal permissions.
+- Verify with `v4l2-ctl -d /dev/videoN --get-parm` using the output node printed at startup. An app can still request other rates from the virtual device.
+
+## Removal
+
+Stop the relay, close readers and delete the extracted folder. The temporary node disappears on reboot. Avoid unloading a module shared with other apps.
+
+## Evidence
+
+Ubuntu 24.04.5, kernel 6.8, FFmpeg 6.1.1. A synthetic MJPEG source replaced physical USB discovery. The real relay and a second FFmpeg reader exchanged 50 distinct frames at each of 1280×720 and 640×480. Both reported 25 fps after setting the virtual device rate. Physical C270 testing remains open.
+
+[Upstream v4l2loopback](https://github.com/v4l2loopback/v4l2loopback) · [FFmpeg devices](https://ffmpeg.org/ffmpeg-devices.html)

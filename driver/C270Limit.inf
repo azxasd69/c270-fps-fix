@@ -4,14 +4,14 @@ Class=Extension
 ClassGuid={e2f84ce7-8efa-411c-aa69-97454ca4cb57}
 ExtensionId={04b61f67-58d4-4c62-870d-7f66cf868cf9}
 Provider=%Provider%
-DriverVer=01/01/2025,0.1.0.0
+DriverVer=12/17/2026,0.2.0.0
 CatalogFile=C270Limit.cat
 PnpLockdown=1
 
 [Manufacturer]
-%Provider%=Models,NTamd64.10.0...22621
+%Provider%=Models,NTamd64.10.0...19041
 
-[Models.NTamd64.10.0...22621]
+[Models.NTamd64.10.0...19041]
 %Desc%=Device,USB\VID_046D&PID_0825&REV_0012&MI_00
 
 [Device.NT]
@@ -49,9 +49,10 @@ ServiceBinary=%13%\C270Limit.sys
 KmdfService=C270Limit,Framework
 
 [Framework]
-KmdfLibraryVersion=1.33
+KmdfLibraryVersion=1.27
 
 [Strings]
 Provider="Local Camera Lab"
 Desc="C270 25 fps filter prototype"
 Disk="C270 filter"
+

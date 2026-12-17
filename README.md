@@ -1,8 +1,20 @@
 # C270 FPS Fix
 
-[Download the test package](https://github.com/azxasd69/c270-fps-fix/releases/tag/v0.1.0) · [How it works](#how-it-works) · [Recovery](#recovery) · [Contributing](CONTRIBUTING.md)
+[Download v0.2.0](https://github.com/azxasd69/c270-fps-fix/releases/tag/v0.2.0) · [How it works](#how-it-works) · [Recovery](#recovery) · [Contributing](CONTRIBUTING.md)
 
-A small Windows 11 driver filter for a specific Logitech C270 failure. If your webcam produces white frames or stripes at **30 fps** but works at **25 fps**, this filter removes the 30 fps option from the affected formats. Apps still see the physical camera. No background app or virtual camera is required.
+A Windows 10/11 filter and Linux relay for a specific Logitech C270 failure. If your webcam produces white frames or stripes at **30 fps** but works at **25 fps**, choose the approach for your platform.
+
+| Platform | What changes | Evidence for v0.2.0 |
+| --- | --- | --- |
+| [Linux](linux/README.md) | Adds a 25 fps virtual camera. The original modes remain visible. | Ubuntu 24.04.5, two synthetic V4L2 devices, 50 distinct frames each at 720p and VGA |
+| Windows 10 x64, build 19041+ | Removes 30 fps from the matched physical interface | DISM accepted the package in an offline 22H2 image, build 19045.6456. No live capture test. |
+| Windows 11 x64 | Same physical device filter | Read-only installer check. The earlier KMDF 1.33 build ran on real hardware. |
+
+## Linux quick start
+
+Download **C270-Linux-v0.2.0.tar.gz** from [Releases](https://github.com/azxasd69/c270-fps-fix/releases/tag/v0.2.0). Extract it and follow the [Linux setup guide](linux/README.md). With FFmpeg, v4l-utils and v4l2loopback installed, run **python3 c270.py start** and choose **C270 Fix 25fps**. Ctrl+C stops the relay. The Windows certificate is unnecessary on Linux.
+
+## Windows driver
 
 > [!WARNING]
 > **Experimental kernel driver for test machines only.** The package is test-signed, not Microsoft production-signed. Standard Windows installations cannot load it. Setup checks the current boot mode and leaves boot settings, Secure Boot and BitLocker untouched. Kernel bugs can crash Windows. Keep a recovery path available.
@@ -12,7 +24,7 @@ A small Windows 11 driver filter for a specific Logitech C270 failure. If your w
 | Check | Expected result |
 | --- | --- |
 | Video interface hardware ID | `USB\VID_046D&PID_0825&REV_0012&MI_00` |
-| OS | Windows 11 x64, build 22621 or later |
+| OS | Windows 10 or 11 x64, build 19041 or later |
 | Same scene, same resolution | White or striped at 30 fps, clear at 25 fps |
 | App behavior | Accepts a negotiated rate below 30 fps |
 
@@ -20,7 +32,7 @@ Check Device Manager → Cameras → Properties → Details → Hardware Ids. If
 
 ## Quick start on a test machine
 
-1. Download **C270-v0.1.0.zip** from [Releases](https://github.com/azxasd69/c270-fps-fix/releases). Compare `Get-FileHash .\C270-v0.1.0.zip` with the release SHA-256. Extract the entire ZIP. GitHub's automatic source archives do not include binaries.
+1. Download **C270-Windows-x64-v0.2.0.zip** from [Releases](https://github.com/azxasd69/c270-fps-fix/releases). Compare `Get-FileHash .\C270-Windows-x64-v0.2.0.zip` with the release SHA-256. Extract the entire ZIP. GitHub's automatic source archives do not include binaries.
 2. Close camera apps. Run **Check.cmd** for a read-only check. If Windows policy blocks scripts or test signing is inactive, stop. See [Microsoft's test-signing documentation](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/the-testsigning-boot-configuration-option).
 3. Run **Install.cmd**, approve the administrator prompt and type **INSTALL**. This trusts the included public test certificate in Local Machine Root and Trusted Publishers, verifies both signatures and installs the extension via PnPUtil. Keep the extracted folder for removal.
 4. Reopen your app. Verify live motion and check the available rates. A running service alone does not establish that the descriptor matched.
@@ -31,7 +43,7 @@ Run **Remove.cmd** and approve elevation **before leaving a test boot**. It loca
 
 If the camera prevents startup, unplug it, restart Windows and run Remove with the camera disconnected. If removal fails, use [PnPUtil](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/pnputil-command-syntax) to identify the published name corresponding to C270Limit.inf. Remove only that extension. Never remove Logitech's base packages. Verify the certificate thumbprint in setup/Setup.ps1 before manual cleanup.
 
-## Validation
+## Earlier Windows hardware validation
 
 One C270 on Windows 11 Pro build 26300 was tested with a locally signed build of this driver. The public package uses a separate certificate. Its installer has passed a read-only preflight. A clean-machine install and recovery test are still needed.
 
@@ -44,6 +56,12 @@ One C270 on Windows 11 Pro build 26300 was tested with a locally signed build of
 
 The original user confirmed working video. Other revisions, sleep/resume and application-specific capture paths remain unverified. These results do not establish the underlying hardware fault.
 
+## Field reports and limits
+
+A [Fedora 40 report](https://discussion.fedoraproject.org/t/logitech-c270-webcam-shows-white-screen-on-google-meet-misidentified-but-works-fine-on-zoom/133056) describes white frames in Meet and normal video in Zoom. [C270 owners](https://www.reddit.com/r/logitech/comments/sfp03j/logitech_c270_white_screenstatic/) also report white frames and static. Neither establishes that frame rate is the cause on other devices. Compare 25 and 30 fps before installing anything.
+
+The Windows package uses [KMDF 1.27](https://learn.microsoft.com/en-us/windows-hardware/drivers/wdf/kmdf-version-history) and [AddFilter](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/inf-addfilter-directive). The build floor is a compatibility target, not a recommendation to use unsupported Windows editions. Windows 7/8, x86 and ARM64 are outside this release.
+
 ## How it works
 
 The KMDF lower filter attaches to the video interface only. On a successful full USB configuration descriptor read, it compares the complete VideoStreaming block against a measured 1,846-byte fixture. Unrecognized or partial data passes through unchanged.
@@ -51,3 +69,4 @@ The KMDF lower filter attaches to the video interface only. On a successful full
 The generated replacement removes the 333333 interval from 28 of 38 frame records, sets their default interval to 400000 (100 ns units), and adjusts the maximum bit rate. The shortened block is followed by a 112-byte opaque descriptor of type 0xFF to preserve the overall length. This padding is experimental. The audio descriptors are byte-identical. The camera firmware is untouched.
 
 See [build and test instructions](CONTRIBUTING.md) and [security policy](SECURITY.md). MIT licensed. Independent community project, unaffiliated with Logitech or Microsoft.
+

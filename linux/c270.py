@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""C270 preview and foreground V4L2 relay. Never write camera settings to disk."""
+
+import argparse
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+SYS = Path("/sys/class/video4linux")
+LABEL = "C270 Fix 25fps"
+
+
+def read(path):
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return ""
+
+
+def cameras(root=SYS):
+    for node in sorted(root.glob("video[0-9]*")):
+        if read(node / "index") != "0":
+            continue
+        for parent in (node / "device").resolve().parents:
+            if (read(parent / "idVendor"), read(parent / "idProduct")) == (
+                "046d",
+                "0825",
+            ):
+                yield "/dev/" + node.name
+                break
+
+
+def supports(info, size, fps):
+    mjpeg = match = False
+    for line in info.splitlines():
+        if re.search(r"\[\d+\]:", line):
+            mjpeg = "'MJPG'" in line
+            match = False
+        elif "Size:" in line:
+            match = mjpeg and line.split()[-1] == size
+        elif match and re.search(rf"\({fps}(?:\.0+)? fps\)", line):
+            return True
+    return False
+
+
+def output(root=SYS):
+    matches = [
+        p
+        for p in root.glob("video[0-9]*")
+        if read(p / "name") == LABEL and "virtual" in p.resolve().parts
+    ]
+    if len(matches) > 1:
+        raise SystemExit("Multiple matching loopbacks. Stop duplicate devices first.")
+    return "/dev/" + matches[0].name if matches else None
+
+
+def relay(source, target, size):
+    return [
+        "ffmpeg",
+        "-hide_banner",
+        "-nostdin",
+        "-f",
+        "v4l2",
+        "-input_format",
+        "mjpeg",
+        "-video_size",
+        size,
+        "-framerate",
+        "25",
+        "-i",
+        source,
+        "-an",
+        "-vf",
+        "format=yuyv422",
+        "-c:v",
+        "rawvideo",
+        "-threads",
+        "1",
+        "-r",
+        "25",
+        "-f",
+        "v4l2",
+        target,
+    ]
+
+
+def set_rate(target):
+    node = SYS / Path(target).name
+    if not re.fullmatch(r"video[0-9]+", node.name) or output() != target:
+        raise SystemExit("Loopback identity changed. Retry.")
+    rate = node / "format"
+    if not rate.exists():
+        raise SystemExit("This loopback lacks a writable format control.")
+    if read(rate).endswith("@25"):
+        return
+    if os.access(rate, os.W_OK):
+        rate.write_text("@25\n")
+    else:
+        print("Using sudo to set the dedicated loopback rate to 25 fps.", flush=True)
+        subprocess.run(["sudo", "tee", str(rate)], input="@25\n", text=True, check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "action", choices=["check", "preview", "start"], nargs="?", default="check"
+    )
+    parser.add_argument("--device", help="Select a detected C270, e.g. /dev/video2")
+    parser.add_argument("--size", choices=["1280x720", "640x480"], default="1280x720")
+    parser.add_argument(
+        "--fps", type=int, choices=[25, 30], default=25, help="preview only"
+    )
+    args = parser.parse_args()
+    if args.fps != 25 and args.action != "preview":
+        parser.error("30 fps is only available for comparison in preview")
+    nodes = list(cameras())
+    if not nodes:
+        raise SystemExit(
+            "No USB 046d:0825 capture node detected. Connect the camera on the Linux host."
+        )
+    source = args.device or (nodes[0] if len(nodes) == 1 else None)
+    if source not in nodes:
+        parser.error("Use --device with one of: " + ", ".join(nodes))
+    for tool in ["v4l2-ctl"] + {
+        "start": ["ffmpeg"],
+        "preview": ["ffplay"],
+        "check": [],
+    }[args.action]:
+        if not shutil.which(tool):
+            raise SystemExit("Missing " + tool + ". See README.md for packages.")
+    info = subprocess.check_output(
+        ["v4l2-ctl", "-d", source, "--list-formats-ext"],
+        text=True,
+        env=dict(os.environ, LC_ALL="C"),
+    )
+    print(
+        source,
+        "MJPEG",
+        args.size,
+        "advertised rates:",
+        [x for x in (25, 30) if supports(info, args.size, x)],
+        flush=True,
+    )
+    if not supports(info, args.size, args.fps):
+        raise SystemExit("Requested MJPEG rate unavailable. Try --size 640x480.")
+    if args.action == "check":
+        return
+    if args.action == "preview":
+        os.execvp(
+            "ffplay",
+            [
+                "ffplay",
+                "-f",
+                "v4l2",
+                "-input_format",
+                "mjpeg",
+                "-framerate",
+                str(args.fps),
+                "-video_size",
+                args.size,
+                source,
+            ],
+        )
+    target = output()
+    if not target:
+        if Path("/sys/module/v4l2loopback").exists():
+            raise SystemExit(
+                "Loopback already loaded. See README.md to add a dedicated device."
+            )
+        print(
+            "Loading v4l2loopback with sudo for this boot. No persistent settings.",
+            flush=True,
+        )
+        subprocess.run(
+            [
+                "sudo",
+                "modprobe",
+                "v4l2loopback",
+                "devices=1",
+                "exclusive_caps=1",
+                "card_label=" + LABEL,
+            ],
+            check=True,
+        )
+        for _ in range(30):
+            time.sleep(0.1)
+            target = output()
+            if target and os.access(target, os.W_OK):
+                break
+    if not target or not os.access(target, os.W_OK):
+        raise SystemExit(
+            "No writable C270 loopback. Check device access and module signing."
+        )
+    set_rate(target)
+    print("Select", LABEL, target, "in your app. Ctrl+C stops capture.", flush=True)
+    os.execvp("ffmpeg", relay(source, target, args.size))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))

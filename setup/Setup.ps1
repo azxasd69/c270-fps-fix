@@ -1,12 +1,12 @@
 param([ValidateSet("Install","Remove","Check")] [string]$Action="Check")
 $ErrorActionPreference="Stop"
 Set-Location -LiteralPath $PSScriptRoot
-$pin="EDFF829A64DA21305A9B3CB2D1AA32A26AA76B73"
+$pin="B707E1CB8B222883852889CE3832C39345A7A19E"
 $hashes=@{
- "package\C270Limit.sys"="ECDACAAAFB1A707EFEE5E788417186B9E8E424178BF1D1D202BF5C91AEFC85E8"
- "package\C270Limit.inf"="543ED0BF4EF723A7885165BADC85535C703961A28924EE9323792F32FC5828AB"
- "package\C270Limit.cat"="0E0887AEAF9A208A22F29A6F6C333AF5C4964C7167BFEF2D1F728DE225882738"
- "test.cer"="1664B505933C202B30EF7E2A15DB9DAD12135CF83294B14B5918918BE0EFBE93"
+ "package\C270Limit.sys"="2FB58DEFB2E14EDCEC010B95BDAA6751DF07966D94E63D3A2C06D20B07263F0B"
+ "package\C270Limit.inf"="58127A49828EA78C29036274662C4444728510065D92153B862F6520F886E873"
+ "package\C270Limit.cat"="F0AE3EE9B6E6470C4EF99692723A4168D8EB857CD51D79E6BB9ECE43F8F9CC21"
+ "test.cer"="B1E502D9D496CE8996FB5B1E4ACA3CAC2745584856CC1BF8D8538D2087414BA9"
 }
 function Get-OurPackage {
  foreach($d in Get-WindowsDriver -Online | Where-Object { $_.OriginalFileName -like '*\C270Limit.inf' }){
@@ -36,7 +36,7 @@ try {
  }
  $cert=New-Object System.Security.Cryptography.X509Certificates.X509Certificate2((Resolve-Path test.cer).Path)
  if($cert.HasPrivateKey -or $cert.Thumbprint -ne $pin -or $cert.NotAfter -lt (Get-Date) -or $cert.NotBefore -gt (Get-Date)){throw 'Invalid or expired test certificate'}
- if($env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -or [Environment]::OSVersion.Version.Build -lt 22621){throw 'Requires Windows 11 22H2+ x64'}
+ if($env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -or [Environment]::OSVersion.Version.Build -lt 19041){throw 'Requires Windows 10 2004+ or Windows 11 x64'}
  $camera=Get-CimInstance Win32_PnPEntity -Filter "PNPClass='Camera'" | Where-Object {$_.HardwareID -contains 'USB\VID_046D&PID_0825&REV_0012&MI_00'}
  if(!$camera){throw 'No matching C270 REV_0012 video interface found.'}
  Write-Host 'Package hashes and camera hardware ID match.'
@@ -58,3 +58,4 @@ try {
   Write-Host 'Filter running. Reopen your app and verify video at 25 fps.'
  } catch {Write-Warning $_.Exception.Message;Remove-Filter;throw}
 } catch {Write-Warning $_.Exception.Message; if($Action -ne 'Check'){Read-Host 'Press Enter to close'};exit 1}
+

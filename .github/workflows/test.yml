@@ -16,3 +16,14 @@ jobs:
       - run: git diff --exit-code -- table.h
       - run: gcc -shared -O2 test.c -o check.dll
       - run: python test.py check.dll
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s linux -v
+      - run: |
+          cd driver
+          gcc -Wall -Wextra -shared -fPIC test.c -o check.so
+          python3 test.py check.so
