@@ -1,0 +1,37 @@
+name: Unsigned Windows driver
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch and verify Microsoft WDK
+        shell: pwsh
+        run: |
+          $url = 'https://api.nuget.org/v3-flatcontainer/microsoft.windows.wdk.x64/10.0.26100.6584/microsoft.windows.wdk.x64.10.0.26100.6584.nupkg'
+          Invoke-WebRequest $url -OutFile wdk.zip
+          if ((Get-FileHash wdk.zip).Hash -ne 'C393D03DFB640B5C92F546B32F6770EF68CD3AAF691956E7D66D8E2C28A1B55E') {throw 'WDK hash mismatch'}
+          mkdir wdk
+          tar -xf wdk.zip -C wdk
+      - name: Check tables and run regression tests
+        working-directory: driver
+        run: |
+          python gen.py
+          if ($LASTEXITCODE) {exit 1}
+          git diff --exit-code -- table.h
+          if ($LASTEXITCODE) {exit 1}
+          gcc -shared -O2 test.c -o check.dll
+          if ($LASTEXITCODE) {exit 1}
+          python test.py check.dll
+      - name: Compile driver, validate INF and verify CAB contents
+        run: ./driver/package.ps1 -Wdk ./wdk/c
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-submission-${{ github.sha }}
+          path: driver/C270Limit-unsigned.cab
+          if-no-files-found: error
+          retention-days: 14

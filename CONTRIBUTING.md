@@ -23,3 +23,9 @@ Include Windows build, hardware ID without instance serial, format, resolution, 
 Before a release, test on a recoverable lab machine. Check both capture APIs, duplicate install, unplug/replug, microphone, suspend/resume and removal with the device disconnected.
 
 On Linux run python3 -m unittest discover -s linux -v from the repository root. Tests use synthetic sysfs entries and mocked capture tools.
+
+## Windows submission candidate
+
+Run **./driver/package.ps1 -Wdk D:\wdk\c** from PowerShell after extracting the pinned WDK. The public **Unsigned Windows driver** workflow regenerates the descriptor table, checks it for drift, executes regression tests and builds with MSVC. It runs InfVerif /w and /h and Inf2Cat, packages SYS, INF, CAT and PDB in a driver subdirectory, then checks every extracted file against the original. The unsigned CAB is attached to the workflow run under its commit SHA. Review local symbol files for source paths before sharing.
+
+This CAB is for engineering review. It cannot be installed as a production driver. It contains no publisher signature and no HLK results. The [Microsoft hardware program](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/register-for-the-hardware-program) requires organizational verification. [Signing options](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/driver-signing-offerings) distinguish HLK certification from test attestation. Test-signed releases and unsigned CI artifacts must remain clearly separated. Do not distribute any future production package with the test certificate installer.

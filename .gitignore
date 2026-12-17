@@ -9,3 +9,7 @@
 .ruff_cache/
 __pycache__/
 *.so
+*.cab
+*.pdb
+driver/setup.inf
+driver/setup.rpt

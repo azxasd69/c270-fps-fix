@@ -1,0 +1,12 @@
+.OPTION EXPLICIT
+.Set CabinetNameTemplate=C270Limit-unsigned.cab
+.Set DiskDirectoryTemplate=.
+.Set MaxDiskSize=0
+.Set CompressionType=MSZIP
+.Set Cabinet=on
+.Set Compress=on
+.Set DestinationDir=C270Limit
+C270Limit.inf
+C270Limit.sys
+c270limit.cat
+C270Limit.pdb
