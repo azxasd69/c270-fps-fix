@@ -39,3 +39,13 @@ Ubuntu 24.04.5, kernel 6.8, FFmpeg 6.1.1. A synthetic MJPEG source replaced phys
 
 [Upstream v4l2loopback](https://github.com/v4l2loopback/v4l2loopback) · [FFmpeg devices](https://ffmpeg.org/ffmpeg-devices.html)
 
+
+## Explicit testing with another USB webcam
+
+The default remains 046d:0825. For a different USB camera, identify its video node and vendor/product ID with v4l2-ctl --list-devices and lsusb. Both arguments are required. Replace the example values below with your own.
+
+    python3 c270.py check --device /dev/video2 --usb-id 1234:5678
+    python3 c270.py preview --device /dev/video2 --usb-id 1234:5678
+    python3 c270.py start --device /dev/video2 --usb-id 1234:5678
+
+The check validates the primary node, physical USB parent and character device number before querying MJPEG format support. It does not open a preview. Use preview before starting the relay. The selected camera must offer the requested discrete resolution and 25 fps. This is experimental and does not imply hardware validation. Stop before replacing a camera.

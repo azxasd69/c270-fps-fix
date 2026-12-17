@@ -49,6 +49,22 @@ class Tests(unittest.TestCase):
             self.assertEqual(c270.output(root), "/dev/video8")
             (usb / "idProduct").write_text("9999")
             self.assertEqual(list(c270.cameras(root)), [])
+            self.assertEqual(list(c270.cameras(root, "046D:9999")), ["/dev/video0"])
+            (root / "video0" / "index").write_text("1")
+            self.assertEqual(list(c270.cameras(root, "046d:9999")), [])
+
+    def test_explicit_opt_in(self):
+        for options in [
+            ["--usb-id", "1234:5678"],
+            ["--device", "/dev/video2", "--usb-id", "bad"],
+        ]:
+            with (
+                patch("sys.argv", ["c270", "start", *options]),
+                patch("subprocess.check_output") as run,
+            ):
+                with self.assertRaises(SystemExit):
+                    c270.main()
+                run.assert_not_called()
 
     def test_start(self):
         with (

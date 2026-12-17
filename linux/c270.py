@@ -23,16 +23,15 @@ def read(path):
         return ""
 
 
-def cameras(root=SYS):
+def cameras(root=SYS, usb_id="046d:0825"):
     for node in sorted(root.glob("video[0-9]*")):
-        if read(node / "index") != "0":
+        if not re.fullmatch(r"video[0-9]+", node.name) or read(node / "index") != "0":
             continue
         for parent in (node / "device").resolve().parents:
-            if (read(parent / "idVendor"), read(parent / "idProduct")) == (
-                "046d",
-                "0825",
-            ):
-                yield "/dev/" + node.name
+            vid, pid = read(parent / "idVendor"), read(parent / "idProduct")
+            if vid and pid:
+                if f"{vid}:{pid}".lower() == usb_id.lower():
+                    yield "/dev/" + node.name
                 break
 
 
@@ -163,7 +162,10 @@ def main():
     parser.add_argument(
         "action", choices=["check", "preview", "start"], nargs="?", default="check"
     )
-    parser.add_argument("--device", help="Select a detected C270, e.g. /dev/video2")
+    parser.add_argument("--device", help="Select a detected camera, e.g. /dev/video2")
+    parser.add_argument(
+        "--usb-id", help="Explicit USB VID:PID for another model. Requires --device."
+    )
     parser.add_argument("--size", choices=["1280x720", "640x480"], default="1280x720")
     parser.add_argument(
         "--fps", type=int, choices=[25, 30], default=25, help="preview only"
@@ -171,14 +173,27 @@ def main():
     args = parser.parse_args()
     if args.fps != 25 and args.action != "preview":
         parser.error("30 fps is only available for comparison in preview")
-    nodes = list(cameras())
+    if args.usb_id is not None and (
+        not args.device
+        or not re.fullmatch(r"[a-fA-F0-9]{4}:[a-fA-F0-9]{4}", args.usb_id)
+    ):
+        parser.error("--usb-id requires VID:PID and an explicit --device /dev/videoN")
+    identity = args.usb_id or "046d:0825"
+    nodes = list(cameras(usb_id=identity))
     if not nodes:
         raise SystemExit(
-            "No USB 046d:0825 capture node detected. Connect the camera on the Linux host."
+            f"No USB {identity} capture node detected. Connect the camera on the Linux host."
         )
     source = args.device or (nodes[0] if len(nodes) == 1 else None)
     if source not in nodes:
         parser.error("Use --device with one of: " + ", ".join(nodes))
+    if args.usb_id:
+        device = Path(source)
+        if device.is_symlink() or not device.is_char_device():
+            parser.error("Expected a V4L2 character device, not a symlink")
+        dev = device.stat().st_rdev
+        if read(SYS / device.name / "dev") != f"{os.major(dev)}:{os.minor(dev)}":
+            parser.error("Device number does not match sysfs")
     for tool in ["v4l2-ctl"] + {
         "start": ["ffmpeg"],
         "preview": ["ffplay"],
