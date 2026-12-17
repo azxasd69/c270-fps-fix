@@ -1,0 +1,57 @@
+[Version]
+Signature="$Windows NT$"
+Class=Extension
+ClassGuid={e2f84ce7-8efa-411c-aa69-97454ca4cb57}
+ExtensionId={04b61f67-58d4-4c62-870d-7f66cf868cf9}
+Provider=%Provider%
+DriverVer=01/01/2025,0.1.0.0
+CatalogFile=C270Limit.cat
+PnpLockdown=1
+
+[Manufacturer]
+%Provider%=Models,NTamd64.10.0...22621
+
+[Models.NTamd64.10.0...22621]
+%Desc%=Device,USB\VID_046D&PID_0825&REV_0012&MI_00
+
+[Device.NT]
+CopyFiles=Files
+
+[DestinationDirs]
+Files=13
+
+[Files]
+C270Limit.sys
+
+[SourceDisksNames]
+1=%Disk%,,,
+
+[SourceDisksFiles]
+C270Limit.sys=1
+
+[Device.NT.Filters]
+AddFilter=C270Limit,,Position
+
+[Position]
+FilterPosition=Lower
+
+[Device.NT.Services]
+AddService=C270Limit,0,Service
+
+[Service]
+DisplayName=%Desc%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%13%\C270Limit.sys
+
+[Device.NT.Wdf]
+KmdfService=C270Limit,Framework
+
+[Framework]
+KmdfLibraryVersion=1.33
+
+[Strings]
+Provider="Local Camera Lab"
+Desc="C270 25 fps filter prototype"
+Disk="C270 filter"

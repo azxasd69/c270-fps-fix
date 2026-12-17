@@ -1,0 +1,18 @@
+name: Descriptor tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-2022
+    defaults:
+      run:
+        working-directory: driver
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python gen.py
+      - run: git diff --exit-code -- table.h
+      - run: gcc -shared -O2 test.c -o check.dll
+      - run: python test.py check.dll

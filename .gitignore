@@ -1,0 +1,10 @@
+*.obj
+*.sys
+*.dll
+*.cat
+*.cer
+*.pfx
+*.pem
+*.key
+.ruff_cache/
+__pycache__/
